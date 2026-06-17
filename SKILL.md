@@ -7,6 +7,8 @@ description: Direct browser control via CDP. Use when the user wants to automate
 
 Direct browser control via CDP. For task-specific edits, use `agent-workspace/agent_helpers.py`. For setup, install, or connection problems, read install.md.
 
+**Profile warning:** browser-harness should attach to the user's already-running Chrome profile. If that attach fails, some installs may fall back to launching an isolated Chrome profile (commonly `~/.cache/browser-harness/automation-profile`, port 9223). Before asking the user to authenticate or assuming their cookies are missing, run `browser-harness --doctor` and `print(page_info())`. If the page is blank/new-profile or the user says it is the wrong profile, stop, explain the fallback, restart the daemon, and guide them to enable `chrome://inspect/#remote-debugging` in their real Chrome profile and click Allow. If restarting Chrome may help, ask permission first because it can close tabs, interrupt work, or lose unsaved state. For details, read install.md.
+
 Domain skills (community-contributed per-site playbooks under `agent-workspace/domain-skills/`) are off by default. Set `BH_DOMAIN_SKILLS=1` to enable them; see the bottom section.
 
 **If `BH_DOMAIN_SKILLS=1` and the task is site-specific, read every file in the matching `agent-workspace/domain-skills/<site>/` directory before inventing an approach.**
@@ -95,7 +97,7 @@ If you start struggling with a specific mechanic while navigating, look in inter
 ## Design constraints
 
 - Coordinate clicks default. Input.dispatchMouseEvent goes through iframes/shadow/cross-origin at the compositor level.
-- Connect to the user's running Chrome. Don't launch your own browser.
+- Connect to the user's running Chrome. Don't intentionally launch your own browser. Be aware the harness may auto-launch an isolated fallback profile if real-profile attach fails; if that happens, report it to the user and fix the real-profile connection instead of proceeding silently.
 - cdp-use is only for CDPClient.send_raw. Prefer raw CDP strings over typed wrappers.
 - run.py stays tiny. No argparse, subcommands, or extra control layer.
 - Core helpers stay short. Put task-specific helper additions in `agent-workspace/agent_helpers.py`; daemon/bootstrap and remote session admin live in the core package.
@@ -106,6 +108,7 @@ If you start struggling with a specific mechanic while navigating, look in inter
 - Omnibox popups are fake page targets. Filter chrome://omnibox-popup... and other internals when you need a real tab.
 - CDP target order != Chrome's visible tab-strip order. Use UI automation when the user means "the first/second tab I can see"; Target.activateTarget only shows a known target.
 - Default daemon sessions can go stale. ensure_real_tab() re-attaches to a real page.
+- Wrong Chrome profile / missing cookies usually means the harness fell back to an isolated profile after real-profile attach failed. Check `browser-harness --doctor`, stop/restart the daemon, and have the user enable `chrome://inspect/#remote-debugging` in their normal profile. If a browser reboot seems useful, ask permission before quitting/killing Chrome and warn about unsaved work.
 - Browser Use API is camelCase on the wire. cdpUrl, proxyCountryCode, etc.
 - Remote cdpUrl is HTTPS, not ws. Resolve the websocket URL via /json/version.
 - Stop cloud browsers with PATCH /browsers/{id} + {"action":"stop"}.

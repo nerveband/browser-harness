@@ -82,6 +82,8 @@ Tell the harness which port you launched on by setting `BU_CDP_URL=http://127.0.
 
 For most tasks where the agent acts on your behalf in your normal browser, use Way 1. For automation that runs without you watching, or any case where popup interruptions are unacceptable, use Way 2 or a cloud browser.
 
+**Important fallback behavior:** if Way 1 attach fails, some browser-harness installs may launch a dedicated isolated Chrome profile as a best-effort fallback, commonly using `~/.cache/browser-harness/automation-profile` and DevTools port `9223`. This profile will not have the user's normal cookies, extensions, history, or authenticated sessions. If the user expected their default profile, do not ask them to log in again without explaining this. Stop, report that the harness may have fallen back to an isolated profile, restart the daemon, and fix Way 1 by enabling `chrome://inspect/#remote-debugging` in the user's real Chrome profile and clicking Allow. If Chrome itself needs to be rebooted to clear stale state, ask the user for permission first and warn that it may close tabs, interrupt work, or lose unsaved browser state.
+
 [^1]: The conditions that cause Chrome to re-show the "Allow remote debugging?" popup on a subsequent attach (time elapsed since previous Allow, daemon restart, browser restart, new CDP session, version-dependent options like "Allow for N hours") are not fully characterized. Way 2 sidesteps this entirely.
 
 ## First time setup
@@ -100,7 +102,7 @@ If the user hasn't said which connection method to use, default to Way 1 if Chro
 
    If it prints page info, you're done.
 
-2. Otherwise run `browser-harness --doctor`. The two lines that matter for connection are `chrome running` and `daemon alive`.
+2. Otherwise run `browser-harness --doctor`. The lines that matter most are `chrome running`, `daemon alive`, and `active browser connections`. Also run `print(page_info())` and sanity-check the tab title/URL against what the user expects.
 
 3. Match the output to a case:
 
@@ -127,7 +129,14 @@ If the user hasn't said which connection method to use, default to Way 1 if Chro
      PY
      ```
 
-     If that hangs, escalate: kill all Chrome and daemon processes, then reopen Chrome and retry. On macOS/Linux, also remove `/tmp/bu-default.sock` and `/tmp/bu-default.pid` if they linger.
+     If that hangs, escalate carefully: ask the user for permission to reboot Chrome before quitting/killing browser processes. Say why it helps (clears stale DevTools/profile state) and warn about unsaved work. Only after permission, kill all Chrome and daemon processes, then reopen Chrome and retry. On macOS/Linux, also remove `/tmp/bu-default.sock` and `/tmp/bu-default.pid` if they linger.
+
+   - **wrong profile, blank Chrome, missing cookies, or unexpected login wall** → likely isolated fallback profile. Tell the user: "browser-harness may have launched an isolated Chrome profile because it could not attach to your normal one." Then:
+     - run `browser-harness --doctor` and `print(page_info())`
+     - restart the daemon with `restart_daemon()`
+     - have the user open `chrome://inspect/#remote-debugging` in their normal Chrome profile, tick "Allow remote debugging for this browser instance," and click Allow on the popup
+     - retry `print(page_info())`; proceed only when it sees the user's real tabs/profile
+     - if it still attaches to the wrong profile or remains stale, ask permission to reboot Chrome; after approval, close/kill Chrome, remove stale harness socket/pid files, reopen the user's normal Chrome profile, re-enable remote debugging if needed, and retry
 
 4. After any fix, retry step 1.
 
